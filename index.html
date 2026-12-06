@@ -12,11 +12,13 @@
         input { flex: 1; min-width: 260px; padding: 12px; font-size: 16px; background: #222; color: #fff; border: 1px solid #444; border-radius: 6px; }
         button { padding: 12px 20px; font-size: 15px; background: #cc3333; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; }
         button:hover { background: #e04444; }
+        button.secondary { background: #2a2a2a; border: 1px solid #444; }
+        button.secondary.active { background: #442222; border-color: #ff5555; color: #ff8888; }
         #status { margin-top: 12px; color: #aaa; font-size: 14px; }
         .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 18px; max-width: 1400px; margin: 0 auto; }
         .card { background: #1b1b1b; border: 1px solid #333; border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; }
         .card img { width: 100%; height: 210px; object-fit: cover; background: #000; }
-        .no-img { height: 210px; display: flex; align-items: center; justify-content: center; background: #181818; color: #555; font-size: 14px; letter-spacing: 1px; text-transform: uppercase; }
+        .no-img { height: 210px; display: flex; align-items: center; justify-content: center; background: #181818; color: #555; font-size: 13px; letter-spacing: 1px; text-transform: uppercase; }
         .info { padding: 15px; flex: 1; }
         .badge { background: #2d2d2d; padding: 3px 8px; border-radius: 4px; font-size: 12px; color: #ff7777; text-transform: uppercase; }
         h2 { font-size: 17px; margin: 10px 0 8px 0; }
@@ -29,8 +31,9 @@
     <div class="header">
         <h1>SCP Foundation Visual Dictionary</h1>
         <div class="controls">
-            <input type="text" id="search" placeholder="Search every SCP by number, title, or class (e.g. SCP-173, Keter)..." oninput="filterSCPs()">
-            <button onclick="downloadCSV()">Download Spreadsheet (CSV)</button>
+            <input type="text" id="search" placeholder="Search every SCP by number, title, or class..." oninput="filterSCPs()">
+            <button id="picToggle" class="secondary" onclick="togglePicsOnly()">Photos Only: OFF</button>
+            <button onclick="downloadCSV()">Download CSV</button>
         </div>
         <div id="status">Loading every SCP from database...</div>
     </div>
@@ -44,20 +47,20 @@
         const w = ["https:/", "scp-wiki", "wikidot", "com"];
         const WIKI_BASE = w[0] + "/" + w[1] + "." + w[2] + "." + w[3] + "/";
 
-        // Filter out common Wikidot UI icons, avatars, logos, and banners
-        const JUNK_WORDS = ["avatar", "logo", "icon", "badge", "banner", "arrow", "button", "header", "footer", "warning", "classified", "scp-logo", "component", "theme", "rating", "license", "cc-by-sa"];
-
-        function getCleanImages(images) {
+        function getArticleImages(images, scpKey) {
             if (!Array.isArray(images)) return [];
+            const slug = scpKey.toLowerCase();
             return images.filter(url => {
                 const lower = url.toLowerCase();
-                return !JUNK_WORDS.some(word => lower.includes(word));
+                // Only keep images uploaded directly to this SCP's local file folder
+                const isArticleFile = lower.includes("/local--files/" + slug + "/");
+                const isJunk = lower.includes("logo") || lower.includes("icon") || lower.includes("banner") || lower.includes("header");
+                return isArticleFile && !isJunk;
             });
         }
 
-        // If an image turns out to be a tiny icon (<120px), try the next image in the list
         function handleImgLoad(img) {
-            if (img.naturalWidth < 120 || img.naturalHeight < 90) {
+            if (img.naturalWidth < 130 || img.naturalHeight < 100) {
                 tryNextImage(img);
             }
         }
@@ -76,6 +79,7 @@
         let allScps = [];
         let filteredScps = [];
         let shown = 0;
+        let picsOnly = false;
         const BATCH = 60;
 
         async function init() {
@@ -90,7 +94,7 @@
                     const tags = item.tags || [];
                     const objClass = tags.find(t => classes.includes(t.toLowerCase())) || "Esoteric / Other";
                     const numMatch = key.match(/SCP-(\d+)/i);
-                    const cleanImgs = getCleanImages(item.images);
+                    const cleanImgs = getArticleImages(item.images, key);
                     return {
                         numSort: numMatch ? parseInt(numMatch[1], 10) : 9999999,
                         id: key,
@@ -110,13 +114,23 @@
             }
         }
 
+        function togglePicsOnly() {
+            picsOnly = !picsOnly;
+            const btn = document.getElementById("picToggle");
+            btn.textContent = picsOnly ? "Photos Only: ON" : "Photos Only: OFF";
+            btn.classList.toggle("active", picsOnly);
+            filterSCPs();
+        }
+
         function filterSCPs() {
             const q = document.getElementById("search").value.toLowerCase();
-            filteredScps = allScps.filter(s =>
-                s.id.toLowerCase().includes(q) ||
-                s.title.toLowerCase().includes(q) ||
-                s.objClass.toLowerCase().includes(q)
-            );
+            filteredScps = allScps.filter(s => {
+                const matchesText = s.id.toLowerCase().includes(q) ||
+                    s.title.toLowerCase().includes(q) ||
+                    s.objClass.toLowerCase().includes(q);
+                const matchesPic = !picsOnly || s.images.length > 0;
+                return matchesText && matchesPic;
+            });
             document.getElementById("grid").innerHTML = "";
             shown = 0;
             renderMore();
@@ -164,10 +178,6 @@
         }
 
         init();
-    </script>
-</body>
-</html>
-7
     </script>
 </body>
 </html>
