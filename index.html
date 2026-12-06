@@ -22,7 +22,7 @@
         h2 { font-size: 17px; margin: 10px 0 8px 0; }
         a { color: #ff5555; text-decoration: none; }
         a:hover { text-decoration: underline; }
-        p { font-size: 13px; color: #aaa; line-height: 1.4; margin: 6px 0 0 0; }
+        p { font-size: 13px; color: #bbb; line-height: 1.45; margin: 6px 0 0 0; }
         #loadMore { display: none; margin: 30px auto; }
     </style>
 </head>
@@ -47,6 +47,8 @@
         const f = ["https:/", "scp-db", "fandom", "com", "api.php"];
         const FANDOM_API = f[0] + "/" + f[1] + "." + f[2] + "." + f[3] + "/" + f[4];
 
+        const BAD_IMG_WORDS = ["noimage", "no_image", "no-image", "placeholder", "default", "missing", "blank"];
+
         let allScps = [];
         let filteredScps = [];
         let shown = 0;
@@ -64,10 +66,12 @@
                     const tags = item.tags || [];
                     const objClass = tags.find(t => classes.includes(t.toLowerCase())) || "Esoteric / Other";
                     const numMatch = key.match(/SCP-(\d+)/i);
+                    const rawTitle = (item.title || "").trim();
+                    const cleanTitle = (rawTitle.toUpperCase() === key.toUpperCase()) ? "" : rawTitle;
                     return {
                         numSort: numMatch ? parseInt(numMatch[1], 10) : 9999999,
                         id: key.toUpperCase(),
-                        title: item.title || "Unknown",
+                        title: cleanTitle,
                         objClass: objClass,
                         url: item.url || (WIKI_BASE + key.toLowerCase())
                     };
@@ -97,9 +101,19 @@
 
                     const box = document.getElementById("img-" + s.id);
                     const desc = document.getElementById("desc-" + s.id);
+                    const heading = document.getElementById("title-" + s.id);
 
-                    if (page && page.thumbnail && page.thumbnail.source && box) {
-                        box.innerHTML = `<img src="${page.thumbnail.source}" alt="${s.id}" loading="lazy">`;
+                    // Grab real nickname from Fandom redirect or page title if missing
+                    if (heading && !s.title && page && page.title && page.title.toUpperCase() !== s.id) {
+                        s.title = page.title;
+                        heading.textContent = `${s.id}: ${s.title}`;
+                    }
+
+                    const src = (page && page.thumbnail && page.thumbnail.source) ? page.thumbnail.source : "";
+                    const isRealPic = src && !BAD_IMG_WORDS.some(w => src.toLowerCase().includes(w));
+
+                    if (isRealPic && box) {
+                        box.innerHTML = `<img src="${src}" alt="${s.id}" loading="lazy" onerror="this.parentElement.textContent='[NO IMAGE ON FILE]'">`;
                     } else if (box) {
                         box.textContent = "[NO IMAGE ON FILE]";
                     }
@@ -132,12 +146,13 @@
             const grid = document.getElementById("grid");
             const slice = filteredScps.slice(shown, shown + BATCH);
             slice.forEach(s => {
+                const displayHeading = s.title ? `${s.id}: ${s.title}` : s.id;
                 grid.insertAdjacentHTML("beforeend", `
                     <div class="card">
-                        <div class="thumb-box" id="img-${s.id}">Loading picture...</div>
+                        <div class="thumb-box" id="img-${s.id}">Loading...</div>
                         <div class="info">
                             <span class="badge">${s.objClass}</span>
-                            <h2><a href="${s.url}" target="_blank">${s.id}: ${s.title}</a></h2>
+                            <h2><a id="title-${s.id}" href="${s.url}" target="_blank">${displayHeading}</a></h2>
                             <p id="desc-${s.id}"></p>
                         </div>
                     </div>
@@ -154,7 +169,7 @@
             allScps.forEach(s => {
                 rows.push([
                     `"${s.id.replace(/"/g, '""')}"`,
-                    `"${s.title.replace(/"/g, '""')}"`,
+                    `"${(s.title || s.id).replace(/"/g, '""')}"`,
                     `"${s.objClass.replace(/"/g, '""')}"`,
                     `"${s.url.replace(/"/g, '""')}"`
                 ]);
@@ -170,4 +185,3 @@
     </script>
 </body>
 </html>
-
