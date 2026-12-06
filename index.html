@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Complete SCP Foundation Dictionary</title>
+    <title>Complete SCP Foundation Visual Dictionary</title>
     <style>
         body { font-family: Arial, sans-serif; background: #111; color: #eee; margin: 0; padding: 20px; }
         .header { max-width: 900px; margin: 0 auto 24px auto; text-align: center; }
@@ -12,18 +12,17 @@
         input { flex: 1; min-width: 260px; padding: 12px; font-size: 16px; background: #222; color: #fff; border: 1px solid #444; border-radius: 6px; }
         button { padding: 12px 20px; font-size: 15px; background: #cc3333; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; }
         button:hover { background: #e04444; }
-        button.secondary { background: #2a2a2a; border: 1px solid #444; }
-        button.secondary.active { background: #442222; border-color: #ff5555; color: #ff8888; }
         #status { margin-top: 12px; color: #aaa; font-size: 14px; }
         .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 18px; max-width: 1400px; margin: 0 auto; }
         .card { background: #1b1b1b; border: 1px solid #333; border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; }
-        .card img { width: 100%; height: 210px; object-fit: cover; background: #000; }
-        .no-img { height: 210px; display: flex; align-items: center; justify-content: center; background: #181818; color: #555; font-size: 13px; letter-spacing: 1px; text-transform: uppercase; }
+        .thumb-box { width: 100%; height: 220px; background: #181818; display: flex; align-items: center; justify-content: center; color: #555; font-size: 13px; letter-spacing: 1px; text-transform: uppercase; overflow: hidden; }
+        .thumb-box img { width: 100%; height: 100%; object-fit: cover; }
         .info { padding: 15px; flex: 1; }
         .badge { background: #2d2d2d; padding: 3px 8px; border-radius: 4px; font-size: 12px; color: #ff7777; text-transform: uppercase; }
         h2 { font-size: 17px; margin: 10px 0 8px 0; }
         a { color: #ff5555; text-decoration: none; }
         a:hover { text-decoration: underline; }
+        p { font-size: 13px; color: #aaa; line-height: 1.4; margin: 6px 0 0 0; }
         #loadMore { display: none; margin: 30px auto; }
     </style>
 </head>
@@ -32,7 +31,6 @@
         <h1>SCP Foundation Visual Dictionary</h1>
         <div class="controls">
             <input type="text" id="search" placeholder="Search every SCP by number, title, or class..." oninput="filterSCPs()">
-            <button id="picToggle" class="secondary" onclick="togglePicsOnly()">Photos Only: OFF</button>
             <button onclick="downloadCSV()">Download CSV</button>
         </div>
         <div id="status">Loading every SCP from database...</div>
@@ -46,41 +44,13 @@
         const DATA_URL = p[0] + "/" + p[1] + "." + p[2] + "." + p[3] + "/" + p[4] + "/" + p[5] + "/" + p[6] + "/" + p[7];
         const w = ["https:/", "scp-wiki", "wikidot", "com"];
         const WIKI_BASE = w[0] + "/" + w[1] + "." + w[2] + "." + w[3] + "/";
-
-        function getArticleImages(images, scpKey) {
-            if (!Array.isArray(images)) return [];
-            const slug = scpKey.toLowerCase();
-            return images.filter(url => {
-                const lower = url.toLowerCase();
-                // Only keep images uploaded directly to this SCP's local file folder
-                const isArticleFile = lower.includes("/local--files/" + slug + "/");
-                const isJunk = lower.includes("logo") || lower.includes("icon") || lower.includes("banner") || lower.includes("header");
-                return isArticleFile && !isJunk;
-            });
-        }
-
-        function handleImgLoad(img) {
-            if (img.naturalWidth < 130 || img.naturalHeight < 100) {
-                tryNextImage(img);
-            }
-        }
-
-        function tryNextImage(img) {
-            const list = JSON.parse(img.dataset.imgs || "[]");
-            let idx = parseInt(img.dataset.idx || "0", 10) + 1;
-            if (idx < list.length) {
-                img.dataset.idx = idx;
-                img.src = list[idx];
-            } else {
-                img.outerHTML = '<div class="no-img">[NO IMAGE ON FILE]</div>';
-            }
-        }
+        const f = ["https:/", "scp-db", "fandom", "com", "api.php"];
+        const FANDOM_API = f[0] + "/" + f[1] + "." + f[2] + "." + f[3] + "/" + f[4];
 
         let allScps = [];
         let filteredScps = [];
         let shown = 0;
-        let picsOnly = false;
-        const BATCH = 60;
+        const BATCH = 40;
 
         async function init() {
             try {
@@ -94,14 +64,11 @@
                     const tags = item.tags || [];
                     const objClass = tags.find(t => classes.includes(t.toLowerCase())) || "Esoteric / Other";
                     const numMatch = key.match(/SCP-(\d+)/i);
-                    const cleanImgs = getArticleImages(item.images, key);
                     return {
                         numSort: numMatch ? parseInt(numMatch[1], 10) : 9999999,
-                        id: key,
+                        id: key.toUpperCase(),
                         title: item.title || "Unknown",
                         objClass: objClass,
-                        images: cleanImgs,
-                        image: cleanImgs.length > 0 ? cleanImgs[0] : "",
                         url: item.url || (WIKI_BASE + key.toLowerCase())
                     };
                 }).sort((a, b) => a.numSort - b.numSort);
@@ -114,23 +81,48 @@
             }
         }
 
-        function togglePicsOnly() {
-            picsOnly = !picsOnly;
-            const btn = document.getElementById("picToggle");
-            btn.textContent = picsOnly ? "Photos Only: ON" : "Photos Only: OFF";
-            btn.classList.toggle("active", picsOnly);
-            filterSCPs();
+        async function fetchFandomBatch(items) {
+            const titles = items.map(s => s.id).join("|");
+            const apiUrl = `${FANDOM_API}?action=query&titles=${encodeURIComponent(titles)}&prop=pageimages|extracts&exintro=1&explaintext=1&exsentences=2&pithumbsize=500&redirects=1&format=json&origin=*`;
+            try {
+                const res = await fetch(apiUrl);
+                const json = await res.json();
+                const pages = (json.query && json.query.pages) ? Object.values(json.query.pages) : [];
+                const redirects = (json.query && json.query.redirects) ? json.query.redirects : [];
+
+                items.forEach(s => {
+                    const redir = redirects.find(r => r.from.toUpperCase() === s.id);
+                    const targetTitle = redir ? redir.to.toUpperCase() : s.id;
+                    const page = pages.find(pg => pg.title && pg.title.toUpperCase() === targetTitle);
+
+                    const box = document.getElementById("img-" + s.id);
+                    const desc = document.getElementById("desc-" + s.id);
+
+                    if (page && page.thumbnail && page.thumbnail.source && box) {
+                        box.innerHTML = `<img src="${page.thumbnail.source}" alt="${s.id}" loading="lazy">`;
+                    } else if (box) {
+                        box.textContent = "[NO IMAGE ON FILE]";
+                    }
+
+                    if (page && page.extract && desc) {
+                        desc.textContent = page.extract;
+                    }
+                });
+            } catch (e) {
+                items.forEach(s => {
+                    const box = document.getElementById("img-" + s.id);
+                    if (box) box.textContent = "[NO IMAGE ON FILE]";
+                });
+            }
         }
 
         function filterSCPs() {
             const q = document.getElementById("search").value.toLowerCase();
-            filteredScps = allScps.filter(s => {
-                const matchesText = s.id.toLowerCase().includes(q) ||
-                    s.title.toLowerCase().includes(q) ||
-                    s.objClass.toLowerCase().includes(q);
-                const matchesPic = !picsOnly || s.images.length > 0;
-                return matchesText && matchesPic;
-            });
+            filteredScps = allScps.filter(s =>
+                s.id.toLowerCase().includes(q) ||
+                s.title.toLowerCase().includes(q) ||
+                s.objClass.toLowerCase().includes(q)
+            );
             document.getElementById("grid").innerHTML = "";
             shown = 0;
             renderMore();
@@ -140,33 +132,30 @@
             const grid = document.getElementById("grid");
             const slice = filteredScps.slice(shown, shown + BATCH);
             slice.forEach(s => {
-                const safeList = JSON.stringify(s.images).replace(/"/g, '&quot;');
-                const imgHtml = s.images.length > 0
-                    ? `<img src="${s.images[0]}" alt="${s.id}" loading="lazy" data-imgs="${safeList}" data-idx="0" onload="handleImgLoad(this)" onerror="tryNextImage(this)">`
-                    : `<div class="no-img">[NO IMAGE ON FILE]</div>`;
                 grid.insertAdjacentHTML("beforeend", `
                     <div class="card">
-                        ${imgHtml}
+                        <div class="thumb-box" id="img-${s.id}">Loading picture...</div>
                         <div class="info">
                             <span class="badge">${s.objClass}</span>
                             <h2><a href="${s.url}" target="_blank">${s.id}: ${s.title}</a></h2>
+                            <p id="desc-${s.id}"></p>
                         </div>
                     </div>
                 `);
             });
+            fetchFandomBatch(slice);
             shown += slice.length;
             document.getElementById("loadMore").style.display = shown < filteredScps.length ? "block" : "none";
         }
 
         function downloadCSV() {
             if (!allScps.length) return;
-            const rows = [["SCP Number", "Title", "Object Class", "Cover Image URL", "Wiki Link"]];
+            const rows = [["SCP Number", "Title", "Object Class", "Wiki Link"]];
             allScps.forEach(s => {
                 rows.push([
                     `"${s.id.replace(/"/g, '""')}"`,
                     `"${s.title.replace(/"/g, '""')}"`,
                     `"${s.objClass.replace(/"/g, '""')}"`,
-                    `"${s.image.replace(/"/g, '""')}"`,
                     `"${s.url.replace(/"/g, '""')}"`
                 ]);
             });
@@ -181,3 +170,4 @@
     </script>
 </body>
 </html>
+
