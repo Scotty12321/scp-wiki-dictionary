@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Complete SCP Foundation Dictionary</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #111; color: #eee; margin: 0; padding: 20px; }
+        .header { max-width: 900px; margin: 0 auto 24px auto; text-align: center; }
+        h1 { color: #ff4444; margin-bottom: 8px; }
+        .controls { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 15px; }
+        input { flex: 1; min-width: 260px; padding: 12px; font-size: 16px; background: #222; color: #fff; border: 1px solid #444; border-radius: 6px; }
+        button { padding: 12px 20px; font-size: 15px; background: #cc3333; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; }
+        button:hover { background: #e04444; }
+        #status { margin-top: 12px; color: #aaa; font-size: 14px; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 18px; max-width: 1400px; margin: 0 auto; }
+        .card { background: #1b1b1b; border: 1px solid #333; border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; }
+        .card img { width: 100%; height: 200px; object-fit: cover; background: #000; }
+        .no-img { height: 200px; display: flex; align-items: center; justify-content: center; background: #242424; color: #666; font-size: 14px; }
+        .info { padding: 15px; flex: 1; }
+        .badge { background: #2d2d2d; padding: 3px 8px; border-radius: 4px; font-size: 12px; color: #ff7777; text-transform: uppercase; }
+        h2 { font-size: 17px; margin: 10px 0 8px 0; }
+        a { color: #ff5555; text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        p { font-size: 13px; color: #bbb; line-height: 1.4; margin: 0; }
+        #loadMore { display: none; margin: 30px auto; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>SCP Foundation Visual Dictionary</h1>
+        <div class="controls">
+            <input type="text" id="search" placeholder="Search every SCP by number, title, or class (e.g. SCP-173, Keter)..." oninput="filterSCPs()">
+            <button onclick="downloadCSV()">Download Spreadsheet (CSV)</button>
+        </div>
+        <div id="status">Loading every SCP from database...</div>
+    </div>
+
+    <div class="grid" id="grid"></div>
+    <button id="loadMore" onclick="renderMore()">Load More SCPs</button>
+
+    <script>
+        const DATA_URL = "https://" + "https://tedivm.com" + "/data/scp/items/index.json";
+        const WIKI_BASE = "https://" + "https://wikidot.com" + "/";
+        let allScps = [];
+        let filteredScps = [];
+        let shown = 0;
+        const BATCH = 60;
+
+        async function init() {
+            try {
+                const res = await fetch(DATA_URL);
+                const data = await res.json();
+                const classes = ["safe", "euclid", "keter", "thaumiel", "neutralized", "apollyon", "archon", "explained"];
+
+                allScps = Object.keys(data).map(key => {
+                    const item = data[key];
+                    const tags = item.tags || [];
+                    const objClass = tags.find(t => classes.includes(t.toLowerCase())) || "Esoteric / Other";
+                    const numMatch = key.match(/SCP-(\d+)/i);
+                    return {
+                        numSort: numMatch ? parseInt(numMatch[1], 10) : 9999999,
+                        id: key,
+                        title: item.title || "Unknown",
+                        objClass: objClass,
+                        image: (item.images && item.images.length > 0) ? item.images[0] : "",
+                        url: item.url || (WIKI_BASE + key.toLowerCase())
+                    };
+                }).sort((a, b) => a.numSort - b.numSort);
+
+                filteredScps = allScps;
+                document.getElementById("status").textContent = `Loaded ${allScps.length.toLocaleString()} SCP entries (starting from SCP-001).`;
+                renderMore();
+            } catch (err) {
+                document.getElementById("status").textContent = "Error loading SCP database: " + err.message;
+            }
+        }
+
+        function filterSCPs() {
+            const q = document.getElementById("search").value.toLowerCase();
+            filteredScps = allScps.filter(s =>
+                s.id.toLowerCase().includes(q) ||
+                s.title.toLowerCase().includes(q) ||
+                s.objClass.toLowerCase().includes(q)
+            );
+            document.getElementById("grid").innerHTML = "";
+            shown = 0;
+            renderMore();
+        }
+
+        function renderMore() {
+            const grid = document.getElementById("grid");
+            const slice = filteredScps.slice(shown, shown + BATCH);
+            slice.forEach(s => {
+                const imgHtml = s.image
+                    ? `<img src="${s.image}" alt="${s.id}" loading="lazy" onerror="this.outerHTML='<div class=no-img>No Cover Picture</div>'">`
+                    : `<div class="no-img">No Cover Picture</div>`;
+                grid.insertAdjacentHTML("beforeend", `
+                    <div class="card">
+                        ${imgHtml}
+                        <div class="info">
+                            <span class="badge">${s.objClass}</span>
+                            <h2><a href="${s.url}" target="_blank">${s.id}: ${s.title}</a></h2>
+                        </div>
+                    </div>
+                `);
+            });
+            shown += slice.length;
+            document.getElementById("loadMore").style.display = shown < filteredScps.length ? "block" : "none";
+        }
+
+        function downloadCSV() {
+            if (!allScps.length) return;
+            const rows = [["SCP Number", "Title", "Object Class", "Cover Image URL", "Wiki Link"]];
+            allScps.forEach(s => {
+                rows.push([
+                    `"${s.id.replace(/"/g, '""')}"`,
+                    `"${s.title.replace(/"/g, '""')}"`,
+                    `"${s.objClass.replace(/"/g, '""')}"`,
+                    `"${s.image.replace(/"/g, '""')}"`,
+                    `"${s.url.replace(/"/g, '""')}"`
+                ]);
+            });
+            const blob = new Blob([rows.map(r => r.join(",")).join("\n")], { type: "text/csv;charset=utf-8;" });
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.download = "Every_SCP_Dictionary.csv";
+            link.click();
+        }
+
+        init();
+    </script>
+</body>
+</html>
