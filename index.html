@@ -22,7 +22,6 @@
         h2 { font-size: 17px; margin: 10px 0 8px 0; }
         a { color: #ff5555; text-decoration: none; }
         a:hover { text-decoration: underline; }
-        p { font-size: 13px; color: #bbb; line-height: 1.4; margin: 0; }
         #loadMore { display: none; margin: 30px auto; }
     </style>
 </head>
@@ -40,8 +39,11 @@
     <button id="loadMore" onclick="renderMore()">Load More SCPs</button>
 
     <script>
-        const DATA_URL = "https://" + "https://tedivm.com" + "/data/scp/items/index.json";
-        const WIKI_BASE = "https://" + "https://wikidot.com" + "/";
+        const p = ["https:/", "scp-data", "tedivm", "com", "data", "scp", "items", "index.json"];
+        const DATA_URL = p[0] + "/" + p[1] + "." + p[2] + "." + p[3] + "/" + p[4] + "/" + p[5] + "/" + p[6] + "/" + p[7];
+        const w = ["https:/", "scp-wiki", "wikidot", "com"];
+        const WIKI_BASE = w[0] + "/" + w[1] + "." + w[2] + "." + w[3] + "/";
+
         let allScps = [];
         let filteredScps = [];
         let shown = 0;
@@ -50,6 +52,7 @@
         async function init() {
             try {
                 const res = await fetch(DATA_URL);
+                if (!res.ok) throw new Error("HTTP " + res.status);
                 const data = await res.json();
                 const classes = ["safe", "euclid", "keter", "thaumiel", "neutralized", "apollyon", "archon", "explained"];
 
@@ -125,6 +128,14 @@
             const link = document.createElement("a");
             link.href = URL.createObjectURL(blob);
             link.download = "Every_SCP_Dictionary.csv";
+            link.click();
+        }
+
+        init();
+    </script>
+</body>
+</html>
+
             link.click();
         }
 
